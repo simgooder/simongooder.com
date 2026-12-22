@@ -970,6 +970,43 @@
         }
       ],
       "segments": []
+    },
+    {
+      "id": "leadership-training-yvr",
+      "name": "Leadership training YVR",
+      "description": "Leadership training in Vancouver.",
+      "currency": "CAD",
+      "timeline": ["2027-01-26", "2027-01-29"],
+      "timezone": "America/Vancouver",
+      "notes": [],
+      "segments": [
+        {
+          "name": "Flight to Vancouver",
+          "type": "Flight",
+          "flight_number": "AC 311",
+          "vendor_name": "Air Canada",
+          "origin": "Montreal",
+          "destination": "Vancouver",
+          "departure_date": "2027-01-26",
+          "departure_time": "6:15 PM",
+          "arrival_date": "2027-01-26",
+          "arrival_time": "9:45 PM",
+          "note": "Economy. No seat assigned. Booking ref: 2G73PD. FCM ref: WMLJHR"
+        },
+        {
+          "name": "Return Flight",
+          "type": "Flight",
+          "flight_number": "PD 372",
+          "vendor_name": "Porter Airlines",
+          "origin": "Vancouver",
+          "destination": "Montreal",
+          "departure_date": "2027-01-29",
+          "departure_time": "9:33 AM",
+          "arrival_date": "2027-01-29",
+          "arrival_time": "4:30 PM",
+          "note": "Economy. No seat assigned. Booking ref: HG84PB. Depart YVR Main Terminal."
+        }
+      ]
     }
   ]
 }

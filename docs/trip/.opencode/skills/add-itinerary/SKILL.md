@@ -285,19 +285,47 @@ Events are things you *do* at one place — museum visits, tours, meals, meeting
 - Put booking refs, ticket numbers and entry instructions in `note`; attach the ticket itself under `documents`.
 - No `origin` for hotels.
 
+## Reading screenshots (default: macOS Vision OCR)
+
+You **cannot view images directly** — the `read` tool fails on image files ("this model does not support image input"). Default to the macOS Vision OCR helper to pull data from any attached image (screenshots, photos of tickets, PDFs rendered to images):
+
+```sh
+# The helper lives next to this skill. If the binary is missing, build it once:
+cd .opencode/skills/add-itinerary && swiftc -O -o ocr ocr.swift && cd ../../..
+
+.opencode/skills/add-itinerary/ocr temp/flight-dep.png temp/hotel.jpeg   # 1+ images, each prefixed with "--- path ---"
+```
+
+- Vision is accurate but not perfect. Digits and small/stylized text get misread: `4:30` → `4.50`, `30m` → `30n`, `Jan` → `Jon`/`wan`. Cross-check extracted times against each other (see "Times and timezones") and re-OCR when a value looks off.
+- If an image yields almost no text (dark theme, glare, wide banner photos), **crop the region you need and re-OCR the crop** instead of concluding the text is unreadable:
+  ```sh
+  magick temp/shot.png -gravity center -crop 50%x100%+0+0 +repage temp/crop-left.png
+  .opencode/skills/add-itinerary/ocr temp/crop-left.png
+  ```
+- Photos of physical tickets/screens are the weakest input. When OCR is ambiguous on a critical field (dates, times, booking refs), ask the user rather than guessing.
+
 ## Screenshot input
 
-The user may attach screenshots of bookings (flight confirmations, hotel reservations, train tickets, boarding passes). These typically go in `temp/` for importing. Extract the details from them and build the segments from what you read:
+The user may attach screenshots of bookings (flight confirmations, hotel reservations, train tickets, boarding passes). These typically go in `temp/` for importing. Extract the details with the Vision OCR helper above, then build the segments from what you read:
 
-- **Flights:** airline, flight number, origin/destination airports, departure/arrival dates + times, booking reference, seat numbers.
+- **Flights:** airline, flight number, origin/destination airports, departure/arrival dates + times, duration, booking reference, seat numbers.
 - **Hotels:** hotel name, address, check-in/check-out dates + times, confirmation number, contact info.
-- **Trains/buses:** operator, origin/destination stations, departure/arrival times, coach/seat numbers.
+- **Trains/buses:** operator, origin/destination stations, departure/arrival times, duration, coach/seat numbers.
 
 Put extracted details into the segment `note` field (e.g. `"Booking ref: A5N3RX"`, `"Seats: 02A, 02B"`) and the structured fields. If the user wants a specific image shown in the app (e.g. a QR code), copy it to `img/` and attach it via the `images` field. If a screenshot is unclear or a critical field is missing, ask the user rather than guessing.
 
+## Times and timezones
+
+- **Every time in `itinerary.json` is a local time at the place it happens.** Departure times are local to the origin; arrival times are local to the destination; hotel check-in/out and event times are local to the venue. Do not convert anything to the traveller's home zone (`profile.timezone`) or to the trip's `timezone` — the trip `timezone` is just the destination's zone for display.
+- **Local arithmetic across time zones is wrong.** Real example: dep Jan 26 6:15 PM (Montreal) → arr 9:45 PM the same day looks like a 3h30m flight, but the booking says 5h30m. Both are correct: the destination is 2 hours behind (EST → MST). Never "fix" a time to make local subtraction work.
+- **Verify OCR'd times with duration math.** If screenshots give a duration, check `departure + duration ± zone shift = arrival`. If they disagree, one value was probably misread by OCR — re-OCR the crops (with the crop-and-retry technique above) before trusting either. Keep the duration in `note` (e.g. `"5h 30m"`) as a cross-check for future edits.
+- **Dates shift with zones.** Don't assume `arrival_date` equals `departure_date` or dep+1. Derive it from duration + zone shift: eastbound red-eyes arrive the next calendar day; date-line crossings can arrive a day later than the raw flight time suggests; westbound flights can land the same day despite a long duration.
+- **Durations are timezone-independent.** A stated duration (5h30m) is wall-clock elapsed time in the air — use it as the invariant when reconciling times, not the local difference between dep and arr.
+- Compute the trip `timeline` from the first and last segment dates as recorded (local dates).
+
 ## Workflow
 
-1. **Gather details.** Ask the user for: trip name, dates, currency, timezone, and the segments (flights, trains, buses, drives, hotels) with their times. Also ask about travel groups and notes if relevant. If the user attached screenshots, extract the details from them instead of asking.
+1. **Gather details.** Ask the user for: trip name, dates, currency, timezone, and the segments (flights, trains, buses, drives, hotels) with their times. Also ask about travel groups and notes if relevant. If the user attached screenshots, read them with the Vision OCR helper (see "Reading screenshots") and extract the details from them instead of asking.
 2. **Build the trip object.** Generate the `id` from the name, set `timeline` from the first/last segment dates, and list segments in chronological order.
 3. **Attach images (if any).** If the user wants specific images shown in the app (QR codes, ticket screenshots), copy them to `img/` and add an `images` array to the relevant segment. Most screenshots in `temp/` are just for importing — only attach images the user explicitly wants displayed.
 4. **Insert into `itinerary.json`.** Add the object to the `trips` array. Keep the file's existing key order and 2-space indentation.
@@ -323,8 +351,10 @@ Run these checks before finishing:
 3. **Timeline** has exactly 2 dates, start ≤ end, and matches the first/last segment dates.
 4. **Every segment** has the required fields for its type (see schema above). No `undefined`/missing keys.
 5. **Dates** are `YYYY-MM-DD`; times are consistent 24h or 12h format.
-6. **`travellers`** ids on segments reference keys that exist in the trip's `travel_groups`.
-7. **No stray commas / trailing commas** in the edited JSON (the app's `fetch().json()` will fail on them).
+6. **Times are local** to where they happen (origin/destination/venue) and each arrival time/date is consistent with departure + duration ± timezone shift. Never store a time converted to the home or trip timezone.
+7. **`travellers`** ids on segments reference keys that exist in the trip's `travel_groups`.
+8. **No stray commas / trailing commas** in the edited JSON (the app's `fetch().json()` will fail on them).
+9. If any segment came from OCR'd screenshots, **re-OCR any time or date that failed the duration cross-check** and confirm the corrected value reads consistently across dep/arr/duration.
 
 ## Example
 
